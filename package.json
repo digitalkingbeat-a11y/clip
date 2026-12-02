@@ -11,7 +11,8 @@
     "lint": "tsc --noEmit",
     "test:pipeline": "tsx server/test_pipeline.ts",
     "test:billing": "tsx server/test_billing.ts",
-    "test:google": "tsx server/test_google_integrations.ts"
+    "test:google": "tsx server/test_google_integrations.ts",
+    "check:env": "node scripts/check-env.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1136.0",
