@@ -21,10 +21,49 @@ export const SIGNED_URL_TTL_SEC = Number(process.env.STORAGE_URL_TTL_SECONDS) ||
 // (otherwise every refresh would change <video src> and restart playback).
 const EXPIRY_STEP_SEC = 15 * 60;
 
+/**
+ * Reuse a secret an earlier process already persisted to .env.local (or .env) instead of
+ * generating a fresh one. Without this, every process that imports this module before the
+ * env is loaded appends another STORAGE_SIGNING_SECRET, and links signed by the earlier
+ * value stop verifying. dotenv lets .env.local win and the last duplicate win, so match that.
+ */
+function readPersistedSigningSecret(): string {
+  let found = "";
+  for (const name of [".env.local", ".env"]) {
+    try {
+      const envFile = path.join(process.cwd(), name);
+      if (!fs.existsSync(envFile)) continue;
+      for (const rawLine of fs.readFileSync(envFile, "utf-8").split(/\r?\n/)) {
+        const m = rawLine.match(/^\s*(?:export\s+)?STORAGE_SIGNING_SECRET\s*=\s*(.*)$/);
+        if (!m) continue;
+        let value = m[1].trim();
+        if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+          value = value.slice(1, -1);
+        } else {
+          const hash = value.indexOf(" #");
+          if (hash >= 0) value = value.slice(0, hash).trim();
+        }
+        if (value) found = value; // last occurrence wins, like dotenv
+      }
+    } catch {
+      /* unreadable env file — fall through to generation */
+    }
+  }
+  return found;
+}
+
 let cachedSecret = "";
 export function getStorageSigningSecret(): string {
   if (cachedSecret) return cachedSecret;
   let secret = (process.env.STORAGE_SIGNING_SECRET || "").trim();
+  if (!secret) {
+    secret = readPersistedSigningSecret();
+    if (secret) {
+      process.env.STORAGE_SIGNING_SECRET = secret;
+      cachedSecret = secret;
+      return secret;
+    }
+  }
   if (!secret) {
     secret = crypto.randomBytes(32).toString("hex");
     process.env.STORAGE_SIGNING_SECRET = secret;
